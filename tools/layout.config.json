@@ -1,0 +1,25 @@
+{
+  "layers": {
+    "plots": ["PLOT", "PLOTS", "PLOT_BOUNDARY", "PLOT-*", "PLOT_LINES"],
+    "boundary": ["BOUNDARY", "SITE_BOUNDARY", "SITE", "SITE-BOUNDARY"],
+    "roads": ["ROAD", "ROADS", "ROAD_EDGE"],
+    "parks": ["PARK", "PARKS", "GREEN*", "OPEN_SPACE", "LANDSCAPE"],
+    "amenities": ["AMENITY", "AMENITIES", "CLUB*", "FACILITY*", "UTILITY"],
+    "plotNumbers": ["PLOT_NO", "PLOT_NOS", "PLOT_NUMBER*", "PLOT", "PLOTS", "PLOT-NO*"],
+    "roadLabels": ["ROAD_TEXT", "ROAD_NAME*", "ROAD", "ROADS"],
+    "dimensions": ["DIM*", "DIMENSION*", "PLOT_DIM*"]
+  },
+  "plotNumberPattern": "^(?:PLOT\\s*(?:NO\\.?|NUMBER)?\\s*[:.]?\\s*)?([A-Z]{0,4}[-/]?\\s?\\d{1,4}[A-Z]?)$",
+  "units": null,
+  "northAngleDeg": 0,
+  "snapTolerance": 0.03,
+  "gapTolerance": 0.15,
+  "arcChord": 0.02,
+  "nearestTextMaxDist": 1.5,
+  "areaMismatchTolerance": 0.02,
+  "pdfPage": 0,
+  "statement": {
+    "areaUnit": null,
+    "columns": {}
+  }
+}

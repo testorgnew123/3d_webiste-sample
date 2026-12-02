@@ -1,0 +1,188 @@
+Plot No,Block,Size (ft),Area (Sq Yd),Type,Facing,PLC
+1,A,30 x 60,200.00,Residential,,Main Road 5%
+2,A,25 x 60,166.67,Residential,,Main Road 5%
+3,A,25 x 60,166.67,Residential,,Main Road 5%
+4,A,25 x 60,166.67,Residential,,Main Road 5%
+5,A,25 x 60,166.67,Residential,,Main Road 5%
+6,A,25 x 60,166.67,Residential,,Main Road 5%
+7,A,25 x 60,171.67,Residential,,Main Road 5%
+8,A,25 x 60,166.67,Residential,,Main Road 5%
+9,A,25 x 60,166.67,Residential,,Main Road 5%
+10,A,Irregular,196.44,Residential,,Corner 5% + Main Road 5%
+11,A,30 x 60,200.00,Residential,,
+12,A,25 x 60,166.67,Residential,,
+13,A,25 x 60,166.67,Residential,,
+14,A,25 x 60,166.67,Residential,,
+15,A,25 x 60,166.67,Residential,,
+16,A,25 x 60,166.67,Residential,,
+17,A,25 x 60,166.67,Residential,,
+18,A,25 x 60,166.67,Residential,,
+19,A,25 x 60,166.67,Residential,,
+20,A,Irregular,196.44,Residential,,Corner 5%
+21,B,Irregular,229.78,Residential,,Corner 5% + Main Road 5%
+22,B,25 x 60,166.67,Residential,,Main Road 5%
+23,B,25 x 60,166.67,Residential,,Main Road 5%
+24,B,25 x 60,166.67,Residential,,Main Road 5%
+25,B,25 x 60,166.67,Residential,,Main Road 5%
+26,B,25 x 60,166.67,Residential,,Main Road 5%
+27,B,25 x 60,166.67,Residential,,Main Road 5%
+28,B,25 x 60,166.67,Residential,,Main Road 5%
+29,B,25 x 60,166.67,Residential,,Main Road 5%
+30,B,Irregular,229.78,Residential,,Corner 5% + Main Road 5%
+31,B,Irregular,229.78,Residential,,Corner 5% + Park Facing 5%
+32,B,25 x 60,166.67,Residential,,Park Facing 5%
+33,B,25 x 60,166.67,Residential,,Park Facing 5%
+34,B,25 x 60,166.67,Residential,,Park Facing 5%
+35,B,25 x 60,166.67,Residential,,Park Facing 5%
+36,B,25 x 60,166.67,Residential,,Park Facing 5%
+37,B,25 x 60,166.67,Residential,,Park Facing 5%
+38,B,25 x 60,166.67,Residential,,
+39,B,25 x 60,166.67,Residential,,
+40,B,Irregular,229.78,Residential,,Corner 5%
+SCO-1,C,Irregular,229.78,Commercial,,Corner 5% + Main Road 5%
+SCO-2,C,30 x 60,200.00,Commercial,,Main Road 5%
+SCO-3,C,30 x 60,200.00,Commercial,,Main Road 5%
+SCO-4,C,30 x 60,200.00,Commercial,,Main Road 5%
+SCO-5,C,30 x 60,200.00,Commercial,,Main Road 5%
+SCO-6,C,30 x 60,200.00,Commercial,,Main Road 5%
+SCO-7,C,30 x 60,200.00,Commercial,,Main Road 5%
+SCO-8,C,35 x 60,233.33,Commercial,,Main Road 5%
+41,C,Irregular,163.11,Residential,,Corner 5%
+42,C,25 x 60,166.67,Residential,,
+43,C,25 x 60,166.67,Residential,,
+44,C,25 x 60,166.67,Residential,,
+45,C,25 x 60,166.67,Residential,,
+46,C,25 x 60,166.67,Residential,,
+47,C,25 x 60,166.67,Residential,,
+48,C,25 x 60,166.67,Residential,,
+49,C,25 x 60,166.67,Residential,,
+50,C,25 x 60,166.67,Residential,,
+51,D,30 x 60,200.00,Residential,,
+52,D,25 x 60,166.67,Residential,,
+53,D,25 x 60,166.67,Residential,,
+54,D,25 x 60,166.67,Residential,,
+55,D,25 x 60,166.67,Residential,,
+56,D,25 x 60,166.67,Residential,,
+57,D,25 x 60,166.67,Residential,,
+58,D,25 x 60,166.67,Residential,,
+59,D,25 x 60,166.67,Residential,,
+60,D,Irregular,196.44,Residential,,Corner 5%
+61,D,30 x 60,200.00,Residential,,
+62,D,25 x 60,166.67,Residential,,
+63,D,25 x 60,166.67,Residential,,
+64,D,25 x 60,166.67,Residential,,
+65,D,25 x 60,166.67,Residential,,
+66,D,25 x 60,166.67,Residential,,
+67,D,25 x 60,166.67,Residential,,
+68,D,25 x 60,166.67,Residential,,
+69,D,25 x 60,166.67,Residential,,
+70,D,Irregular,196.44,Residential,,Corner 5%
+71,E,Irregular,163.11,Residential,,Corner 5%
+72,E,25 x 60,166.67,Residential,,
+73,E,25 x 60,166.67,Residential,,
+74,E,25 x 60,166.67,Residential,,
+75,E,25 x 60,166.67,Residential,,
+76,E,25 x 60,166.67,Residential,,
+77,E,25 x 60,166.67,Residential,,
+78,E,25 x 60,166.67,Residential,,
+79,E,25 x 60,166.67,Residential,,
+80,E,25 x 60,166.67,Residential,,
+81,E,Irregular,163.11,Residential,,Corner 5%
+82,E,25 x 60,166.67,Residential,,
+83,E,25 x 60,166.67,Residential,,
+84,E,25 x 60,166.67,Residential,,
+85,E,25 x 60,166.67,Residential,,
+86,E,25 x 60,166.67,Residential,,
+87,E,25 x 60,166.67,Residential,,
+88,E,25 x 60,166.67,Residential,,
+89,E,25 x 60,166.67,Residential,,
+90,E,25 x 60,166.67,Residential,,
+91,F,30 x 60,200.00,Residential,,
+92,F,25 x 60,166.67,Residential,,
+93,F,25 x 60,166.67,Residential,,
+94,F,25 x 60,166.67,Residential,,
+95,F,25 x 60,166.67,Residential,,
+96,F,25 x 60,166.67,Residential,,
+97,F,25 x 60,166.67,Residential,,
+98,F,25 x 60,166.67,Residential,,
+99,F,25 x 60,166.67,Residential,,
+100,F,Irregular,196.44,Residential,,Corner 5%
+101,F,30 x 60,200.00,Residential,,
+102,F,25 x 60,166.67,Residential,,
+103,F,25 x 60,166.67,Residential,,
+104,F,25 x 60,166.67,Residential,,
+105,F,25 x 60,166.67,Residential,,
+106,F,25 x 60,166.67,Residential,,
+107,F,25 x 60,166.67,Residential,,
+108,F,25 x 60,166.67,Residential,,
+109,F,25 x 60,166.67,Residential,,
+110,F,Irregular,196.44,Residential,,Corner 5%
+111,G,Irregular,229.78,Residential,,Corner 5% + Park Facing 5%
+112,G,25 x 60,166.67,Residential,,Park Facing 5%
+113,G,25 x 60,166.67,Residential,,Park Facing 5%
+114,G,25 x 60,166.67,Residential,,Park Facing 5%
+115,G,25 x 60,166.67,Residential,,Park Facing 5%
+116,G,25 x 60,166.67,Residential,,Park Facing 5%
+117,G,25 x 60,166.67,Residential,,Park Facing 5%
+118,G,25 x 60,166.67,Residential,,
+119,G,25 x 60,166.67,Residential,,
+120,G,Irregular,229.78,Residential,,Corner 5%
+121,G,Irregular,229.78,Residential,,Corner 5%
+122,G,25 x 60,166.67,Residential,,
+123,G,25 x 60,166.67,Residential,,
+124,G,25 x 60,166.67,Residential,,
+125,G,25 x 60,166.67,Residential,,
+126,G,25 x 60,166.67,Residential,,
+127,G,25 x 60,166.67,Residential,,
+128,G,25 x 60,166.67,Residential,,
+129,G,25 x 60,166.67,Residential,,
+130,G,Irregular,229.78,Residential,,Corner 5%
+131,H,Irregular,163.11,Residential,,Corner 5%
+132,H,25 x 60,166.67,Residential,,
+133,H,25 x 60,166.67,Residential,,
+134,H,25 x 60,166.67,Residential,,
+135,H,25 x 60,166.67,Residential,,
+136,H,25 x 60,166.67,Residential,,
+137,H,25 x 60,166.67,Residential,,
+138,H,25 x 60,166.67,Residential,,
+139,H,25 x 60,166.67,Residential,,
+140,H,25 x 60,166.67,Residential,,
+141,H,Irregular,163.11,Residential,,Corner 5%
+142,H,25 x 60,166.67,Residential,,
+143,H,25 x 60,166.67,Residential,,
+144,H,25 x 60,166.67,Residential,,
+145,H,25 x 60,166.67,Residential,,
+146,H,25 x 60,166.67,Residential,,
+147,H,25 x 60,166.67,Residential,,
+148,H,25 x 60,166.67,Residential,,
+149,H,25 x 60,166.67,Residential,,
+150,H,25 x 60,166.67,Residential,,
+151,J,32.5 x 60,216.67,Residential,South,
+152,J,25 x 60,166.67,Residential,South,
+153,J,25 x 60,166.67,Residential,South,
+154,J,25 x 60,166.67,Residential,South,
+155,J,25 x 60,166.67,Residential,South,
+156,J,25 x 60,166.67,Residential,South,
+157,J,25 x 60,166.67,Residential,South,
+158,J,25 x 60,166.67,Residential,South,
+159,J,25 x 60,166.67,Residential,South,
+160,J,25 x 60,166.67,Residential,South,
+161,J,25 x 60,166.67,Residential,South,
+162,J,25 x 60,166.67,Residential,South,
+163,J,25 x 60,166.67,Residential,South,
+164,J,25 x 60,166.67,Residential,South,
+165,J,25 x 60,166.67,Residential,South,
+166,J,25 x 60,166.67,Residential,South,
+167,J,25 x 60,166.67,Residential,South,
+168,J,25 x 60,166.67,Residential,South,
+169,J,25 x 60,166.67,Residential,South,
+170,J,25 x 60,166.67,Residential,South,
+171,J,25 x 60,166.67,Residential,South,
+172,J,25 x 60,166.67,Residential,South,
+173,J,25 x 60,166.67,Residential,South,
+174,J,25 x 60,166.67,Residential,South,
+175,J,25 x 60,166.67,Residential,South,
+176,J,25 x 60,166.67,Residential,South,
+177,J,25 x 60,166.67,Residential,South,
+178,J,Irregular,161.98,Residential,South,
+179,J,Irregular,115.45,Residential,South,
