@@ -1,11 +1,28 @@
 import { Suspense } from "react";
 
 import type { Status } from "@/lib/domain";
+import { db } from "@/lib/server/db";
 import { layout } from "@/lib/server/layout";
 import { requireStaff } from "@/lib/server/staff";
 
 import { AdminLoading } from "../Loading";
 import { PlotsTable, type AdminPlot } from "./PlotsTable";
+
+type AdminRateUnit = Parameters<typeof PlotsTable>[0]["rateUnit"];
+
+interface PlotDbRow {
+  plot_no: string;
+  active: boolean;
+  status: string;
+  rate: string | null;
+  price: string | null;
+  plc: unknown;
+  facing_override: AdminPlot["facingOverride"];
+  type_override: string | null;
+  notes: string;
+  version: number;
+  updated_at: string;
+}
 
 export default function PlotsPage() {
   return (
@@ -16,13 +33,13 @@ export default function PlotsPage() {
 }
 
 async function PlotsData() {
-  const { db } = await requireStaff();
-  const [{ data, error }, { data: project }] = await Promise.all([
-    db.from("plots").select("plot_no,active,status,rate,price,plc,facing_override,type_override,notes,version,updated_at"),
-    db.from("project").select("rate_unit,default_rate,show_price").eq("id", 1).single(),
+  await requireStaff();
+  const sql = db();
+  const [data, [project]] = await Promise.all([
+    sql<PlotDbRow[]>`select plot_no, active, status, rate, price, plc, facing_override, type_override, notes, version, updated_at from plots`,
+    sql<{ rate_unit: AdminRateUnit; default_rate: string | null }[]>`select rate_unit, default_rate from project where id = 1`,
   ]);
-  if (error) throw new Error(error.message);
-  const byNo = new Map((data ?? []).map((r) => [r.plot_no as string, r]));
+  const byNo = new Map(data.map((r) => [r.plot_no, r]));
   const rows: AdminPlot[] = layout.plots.flatMap((p) => {
     const r = byNo.get(p.no);
     if (!r) return [];

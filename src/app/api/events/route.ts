@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { serviceDb } from "@/lib/server/db";
+import { db } from "@/lib/server/db";
 import { findPlot } from "@/lib/server/layout";
 import { clientIpHash } from "@/lib/server/leads";
 
@@ -24,17 +24,16 @@ export async function POST(req: Request) {
   if (!parsed.success) return new Response(null, { status: 400 });
   const e = parsed.data;
   const ipHash = await clientIpHash();
-  const db = serviceDb();
+  const sql = db();
   const since = new Date(Date.now() - 60 * 1000).toISOString();
-  const { count } = await db.from("lead_events").select("id", { count: "exact", head: true }).eq("ip_hash", ipHash).gte("created_at", since);
-  if ((count ?? 0) < 10) {
-    await db.from("lead_events").insert({
-      kind: e.kind,
-      plot_no: e.plot && findPlot(e.plot) ? e.plot : null,
-      ref: e.ref ?? null,
-      utm: e.utm ?? {},
-      ip_hash: ipHash,
-    });
+  try {
+    const [recent] = await sql<{ n: number }[]>`select count(*)::int as n from lead_events where ip_hash = ${ipHash} and created_at >= ${since}`;
+    if (recent.n < 10) {
+      const event = { kind: e.kind, plot_no: e.plot && findPlot(e.plot) ? e.plot : null, ref: e.ref ?? null, utm: e.utm ?? {}, ip_hash: ipHash };
+      await sql`insert into lead_events ${sql(event)}`;
+    }
+  } catch (err) {
+    console.error("[event] not recorded", (err as Error).message); // tracking is best effort
   }
   return new Response(null, { status: 204 });
 }

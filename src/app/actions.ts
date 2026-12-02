@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { CONSENT_VERSION } from "@/lib/consent";
 import { normalizeIndianMobile } from "@/lib/domain";
-import { serviceDb } from "@/lib/server/db";
+import { db } from "@/lib/server/db";
 import { findPlot } from "@/lib/server/layout";
 import { clientIp, clientIpHash, notifyLead, verifyTurnstile } from "@/lib/server/leads";
 
@@ -62,11 +62,15 @@ export async function submitLead(_prev: LeadState, fd: FormData): Promise<LeadSt
     return { ok: false, error: "Could not verify you are human. Please try again." };
   }
 
-  const db = serviceDb();
+  const sql = db();
   const ipHash = await clientIpHash();
   const since = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-  const { count } = await db.from("leads").select("id", { count: "exact", head: true }).eq("ip_hash", ipHash).gte("created_at", since);
-  if ((count ?? 0) >= 5) return { ok: false, error: "Too many requests. Please call us or try again in a few minutes." };
+  try {
+    const [recent] = await sql<{ n: number }[]>`select count(*)::int as n from leads where ip_hash = ${ipHash} and created_at >= ${since}`;
+    if (recent.n >= 5) return { ok: false, error: "Too many requests. Please call us or try again in a few minutes." };
+  } catch (e) {
+    console.error("[lead] rate check failed", (e as Error).message);
+  }
 
   let utm: Record<string, string> = {};
   try {
@@ -77,7 +81,7 @@ export async function submitLead(_prev: LeadState, fd: FormData): Promise<LeadSt
   }
   const plotNo = d.plotNo && findPlot(d.plotNo) ? d.plotNo : null;
 
-  const { error } = await db.from("leads").insert({
+  const lead = {
     kind: d.kind,
     name: d.name,
     phone: d.phone,
@@ -90,14 +94,16 @@ export async function submitLead(_prev: LeadState, fd: FormData): Promise<LeadSt
     ref: d.ref || null,
     source_path: d.path || null,
     ip_hash: ipHash,
-  });
-  if (error) {
-    console.error("[lead] insert failed", error.message);
+  };
+  try {
+    await sql`insert into leads ${sql(lead)}`;
+  } catch (e) {
+    console.error("[lead] insert failed", (e as Error).message);
     return { ok: false, error: "Something went wrong. Please try again or call us." };
   }
 
   after(async () => {
-    const { data: project } = await db.from("project").select("name,lead_notify_email").eq("id", 1).single();
+    const [project] = await sql<{ name: string; lead_notify_email: string }[]>`select name, lead_notify_email from project where id = 1`;
     await notifyLead({
       to: project?.lead_notify_email ?? "",
       projectName: project?.name ?? "",

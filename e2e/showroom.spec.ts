@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { plotScreen, rest, waitForScene } from "./helpers";
+import { db, plotScreen, waitForScene } from "./helpers";
 
 test.describe("public showroom", () => {
   test("loads the 3D plan with live availability counts", async ({ page }) => {
@@ -92,8 +92,8 @@ test.describe("public showroom", () => {
     await page.getByRole("button", { name: "Request a site visit" }).click();
     await expect(page.getByText(/Thank you/)).toBeVisible();
 
-    const { body } = await rest(`leads?select=phone,ref,utm,consent_version&name=eq.${encodeURIComponent(name)}`);
-    expect(body).toEqual([{ phone: "+919876543210", ref: "broker-e2e", utm: { utm_source: "e2e" }, consent_version: expect.any(String) }]);
-    await rest(`leads?name=eq.${encodeURIComponent(name)}`, { method: "DELETE" });
+    const rows = await db()`select phone, ref, utm, consent_version from leads where name = ${name}`;
+    expect([...rows]).toEqual([{ phone: "+919876543210", ref: "broker-e2e", utm: { utm_source: "e2e" }, consent_version: expect.any(String) }]);
+    await db()`delete from leads where name = ${name}`;
   });
 });

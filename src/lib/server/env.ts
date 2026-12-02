@@ -8,14 +8,14 @@ function required(name: string): string {
 
 /** Server-side configuration. Only the data-access layer reads process.env. */
 export const env = {
-  get supabaseUrl() {
-    return required("NEXT_PUBLIC_SUPABASE_URL");
+  get databaseUrl() {
+    return required("DATABASE_URL");
   },
-  get supabasePublishableKey() {
-    return required("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
+  get neonAuthBaseUrl() {
+    return required("NEON_AUTH_BASE_URL");
   },
-  get supabaseSecretKey() {
-    return required("SUPABASE_SECRET_KEY");
+  get neonAuthCookieSecret() {
+    return required("NEON_AUTH_COOKIE_SECRET");
   },
   get leadHashSalt() {
     return required("LEAD_HASH_SALT");

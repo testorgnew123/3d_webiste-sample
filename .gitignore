@@ -55,3 +55,6 @@ tools/out/
 
 # netlify (local CLI state and build output)
 .netlify/
+
+# uploaded media in local development (Netlify Blobs in production)
+/.media/

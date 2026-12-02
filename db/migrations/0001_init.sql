@@ -1,10 +1,10 @@
--- Township showroom schema.
+-- Township showroom schema (plain Postgres: Neon in production, Docker locally).
 -- Geometry lives in the static layout JSON (src/data/layout.json); the database
 -- holds sales data keyed by plot number, settings, content and leads.
 --
--- Security model: the anon role gets NO access. Every public read/write goes
--- through the Next.js server with the service key (after validation, Turnstile
--- and rate limits). Staff use Supabase Auth; RLS checks the staff table.
+-- Security model: the database is never exposed to browsers. Every read and write
+-- goes through the Next.js server (after validation, Turnstile and rate limits).
+-- Staff sign in with Neon Auth; only users listed in `staff` can use the admin.
 
 create type public.plot_status as enum ('available', 'reserved', 'booked', 'sold', 'blocked');
 create type public.lead_kind as enum ('site_visit', 'plot_enquiry');
@@ -13,16 +13,23 @@ create type public.media_kind as enum ('image', 'video', 'brochure', 'logo');
 
 -- ---------------------------------------------------------------- staff
 
+-- Neon Auth user ids, allow-listed for the admin. Logins themselves live in Neon Auth.
 create table public.staff (
-  user_id uuid primary key references auth.users (id) on delete cascade,
+  user_id text primary key,
+  email text not null default '',
   name text not null default '',
   created_at timestamptz not null default now()
 );
 
-create function public.is_staff() returns boolean
-language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.staff s where s.user_id = (select auth.uid()));
-$$;
+-- Failed admin sign-ins, for brute-force throttling.
+create table public.login_attempts (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  email text not null,
+  ip_hash text
+);
+create index login_attempts_email_idx on public.login_attempts (email, created_at desc);
+create index login_attempts_ip_idx on public.login_attempts (ip_hash, created_at desc);
 
 -- ---------------------------------------------------------------- project settings (single row)
 
@@ -64,7 +71,7 @@ create table public.plots (
   notes text not null default '',                     -- internal, never public
   version integer not null default 1,
   updated_at timestamptz not null default now(),
-  updated_by uuid references auth.users (id) on delete set null
+  updated_by text                                     -- staff user id
 );
 
 create table public.plot_status_history (
@@ -72,7 +79,7 @@ create table public.plot_status_history (
   plot_no text not null references public.plots (plot_no) on delete cascade,
   old_status public.plot_status,
   new_status public.plot_status not null,
-  changed_by uuid,
+  changed_by text,
   changed_at timestamptz not null default now()
 );
 create index plot_status_history_plot_idx on public.plot_status_history (plot_no, changed_at desc);
@@ -89,7 +96,7 @@ create trigger plots_touch before update on public.plots
   for each row execute function public.touch_plot();
 
 create function public.log_plot_status() returns trigger
-language plpgsql security definer set search_path = '' as $$
+language plpgsql set search_path = '' as $$
 begin
   if tg_op = 'INSERT' or new.status is distinct from old.status then
     insert into public.plot_status_history (plot_no, old_status, new_status, changed_by)
@@ -125,7 +132,7 @@ create table public.amenities (
 create table public.media (
   id uuid primary key default gen_random_uuid(),
   kind public.media_kind not null,
-  storage_path text,                -- object path in the "media" bucket
+  storage_path text,                -- key in the "media" blob store, served at /media/<key>
   external_url text,                -- e.g. a YouTube link
   title text not null default '',
   caption text not null default '',
@@ -183,48 +190,3 @@ create table public.lead_events (
   ip_hash text
 );
 create index lead_events_created_idx on public.lead_events (created_at desc);
-
--- ---------------------------------------------------------------- access control
-
-alter table public.staff enable row level security;
-alter table public.project enable row level security;
-alter table public.plots enable row level security;
-alter table public.plot_status_history enable row level security;
-alter table public.places enable row level security;
-alter table public.amenities enable row level security;
-alter table public.media enable row level security;
-alter table public.pois enable row level security;
-alter table public.leads enable row level security;
-alter table public.lead_events enable row level security;
-
-revoke all on all tables in schema public from anon;
-revoke all on all sequences in schema public from anon;
-revoke execute on all functions in schema public from anon;
-alter default privileges in schema public revoke all on tables from anon;
-alter default privileges in schema public revoke all on sequences from anon;
-alter default privileges in schema public revoke execute on functions from anon;
-
-create policy "staff read own row" on public.staff for select to authenticated using (user_id = (select auth.uid()));
-create policy "staff manage project" on public.project for all to authenticated using (public.is_staff()) with check (public.is_staff());
-create policy "staff manage plots" on public.plots for all to authenticated using (public.is_staff()) with check (public.is_staff());
-create policy "staff read history" on public.plot_status_history for select to authenticated using (public.is_staff());
-create policy "staff manage places" on public.places for all to authenticated using (public.is_staff()) with check (public.is_staff());
-create policy "staff manage amenities" on public.amenities for all to authenticated using (public.is_staff()) with check (public.is_staff());
-create policy "staff manage media" on public.media for all to authenticated using (public.is_staff()) with check (public.is_staff());
-create policy "staff manage pois" on public.pois for all to authenticated using (public.is_staff()) with check (public.is_staff());
-create policy "staff manage leads" on public.leads for all to authenticated using (public.is_staff()) with check (public.is_staff());
-create policy "staff read lead events" on public.lead_events for select to authenticated using (public.is_staff());
-
--- ---------------------------------------------------------------- storage: public marketing media, staff-only writes
-
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('media', 'media', true, 104857600,
-        array['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'video/mp4', 'video/webm', 'application/pdf'])
-on conflict (id) do nothing;
-
-create policy "staff upload media" on storage.objects for insert to authenticated
-  with check (bucket_id = 'media' and public.is_staff());
-create policy "staff update media" on storage.objects for update to authenticated
-  using (bucket_id = 'media' and public.is_staff());
-create policy "staff delete media" on storage.objects for delete to authenticated
-  using (bucket_id = 'media' and public.is_staff());

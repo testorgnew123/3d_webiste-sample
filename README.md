@@ -19,7 +19,9 @@ This repository is the demo build: "Sample Township", generated from the synthet
 |---|---|
 | Web | Next.js 16 (App Router, Cache Components), React 19, Tailwind 4, shadcn/ui |
 | 3D | three.js, React Three Fiber, drei, camera-controls, troika text |
-| Data | Supabase: Postgres + RLS, Auth, Storage |
+| Data | Neon Postgres (postgres.js); Docker Postgres for local development |
+| Staff login | Neon Auth (managed Better Auth) |
+| Uploads | Netlify Blobs; a local `.media/` folder in development |
 | Map | Google Maps JS (loaded only when the Map tab opens) |
 | Forms | Cloudflare Turnstile; Resend for lead emails |
 | Importer | Python 3.12: ezdxf, shapely, PyMuPDF (run with uv) |
@@ -34,22 +36,28 @@ You need Node 24, Python 3.12 with [uv](https://docs.astral.sh/uv/), and Docker.
    npm install
    (cd tools && uv sync)
    ```
-2. Start local Supabase:
+2. Create `.env.local` from `.env.example`. The default `DATABASE_URL` already points at the local database.
+3. Start Postgres in Docker, then create the tables and load the sample content:
    ```bash
    npm run db:start
+   npm run db:reset
    ```
-   Ports are 44521–44529 because Windows reserves 54322+ on many machines. The first start applies `supabase/migrations` and `supabase/seed.sql`.
-3. Create `.env.local` from `.env.example` and fill in the values printed by:
-   ```bash
-   npx supabase status -o env
-   ```
-4. Load the plots and create an admin login:
+   The database listens on port 44522. `db:reset` drops everything, applies `db/migrations` and loads `db/seed.sql`. It refuses to run against anything but a local database. Later schema changes go in new files under `db/migrations` and are applied with `npm run db:migrate`.
+4. Load the plots:
    ```bash
    npm run plots:sync -- --demo-statuses
-   npm run staff:create -- --email you@example.com --password '<12+ chars>'
    ```
    `--demo-statuses` is for sample data only.
-5. Start the app:
+5. For the admin, staff log in through Neon Auth, which is hosted by Neon even in development:
+   - In your Neon project, create a `dev` branch and turn on Auth for it.
+   - Put its Auth URL in `NEON_AUTH_BASE_URL`, and a random 32+ character string in `NEON_AUTH_COOKIE_SECRET`.
+   - Then create a login:
+     ```bash
+     npm run staff:create -- --email you@example.com --password '<12+ chars>'
+     ```
+
+   Without these settings the showroom works normally and the admin stays locked.
+6. Start the app:
    ```bash
    npm run dev
    ```
@@ -85,7 +93,7 @@ DWG files must be converted to DXF first (ODA File Converter, free). For raster 
 
 ```bash
 npm run test:py    # importer: geometry, DXF edge cases (gaps, arcs, mirrored blocks, OCS), units
-npm test           # units, money, EMI, PLC, geo transform, CSV, public-DTO privacy
+npm test           # units, money, EMI, PLC, geo transform, CSV, public-DTO privacy, upload rules
 npm run test:e2e   # Playwright on the running dev stack, desktop + mobile
 ```
 
@@ -94,32 +102,34 @@ The end-to-end tests cover:
 - search and the map view
 - the no-WebGL fallback
 - lead validation and storage
-- admin edits reaching visitors, with stale edits refused
-- the status history
-- gallery uploads
-- the public key being unable to read or write the database
+- signed-out visitors being kept out of the admin, and sign-up being refused
+- with a Neon Auth `dev` branch configured: admin edits reaching visitors, stale edits refused, the status history, and gallery uploads. These tests are skipped, with a reason, until it is configured.
 
 ## Deploying (Netlify)
 
-1. **Supabase**: create a project (Mumbai, ap-south-1, for visitors in India). Then push the schema and the sample content from `supabase/seed.sql`:
+1. **Neon**: create a project in AWS us-east-2, next to Netlify's default functions region, and turn on **Auth** for its `main` branch (email and password).
+   - Put the branch's **pooled** connection string as `DATABASE_URL` in `.env.production.local`, along with its Auth URL as `NEON_AUTH_BASE_URL`. Use the same names as `.env.example`; git ignores the file.
+   - Then create the tables and load the sample content and plots:
+     ```bash
+     npx tsx --env-file=.env.production.local scripts/db.mts migrate
+     npx tsx --env-file=.env.production.local scripts/db.mts seed
+     npx tsx --env-file=.env.production.local scripts/sync-plots.mts --demo-statuses
+     ```
+2. **An admin login** on the live branch:
    ```bash
-   npx supabase login
-   npx supabase link --project-ref <project-ref>
-   npx supabase db push --remote --include-seed
-   ```
-   Under Auth settings, turn off sign-ups.
-2. **Plots and an admin login**: put the hosted project's URL and keys in `.env.production.local` (same names as `.env.example`; git ignores it), then:
-   ```bash
-   npx tsx --env-file=.env.production.local scripts/sync-plots.mts --demo-statuses
    npx tsx --env-file=.env.production.local scripts/create-staff.mts --email you@example.com --password '<12+ chars>'
    ```
-3. **Netlify**: Add new site → Import an existing project → GitHub → this repository. `netlify.toml` sets the build (`npm run build` on Node 24), and Netlify applies its Next.js runtime automatically. Before the first deploy, add these environment variables:
-   - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`: the build reads the database, so it fails without them.
+   Afterwards you can switch off "Sign-up with Email" for the branch in the Neon Console. The site already refuses sign-ups, and only people in the `staff` table can open the admin.
+3. **Netlify**: Add new site → Import an existing project → GitHub → this repository. `netlify.toml` sets the build (`npm run build` on Node 24), and Netlify applies its Next.js runtime automatically. Uploads go to the site's Netlify Blobs store, which needs no setup. Before the first deploy, add these environment variables:
+   - `DATABASE_URL`: the pooled connection string. The build reads the database, so it fails without it.
+   - `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET`: the admin stays locked without them.
    - `LEAD_HASH_SALT`: any random string of 32+ characters.
    - `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`: without them the live site refuses the enquiry and visit forms.
    - Optional: `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`, `RESEND_API_KEY`, `LEAD_FROM_EMAIL`.
 
-   After the first deploy, set `NEXT_PUBLIC_SITE_URL` to the site's address (for example `https://<name>.netlify.app`) and redeploy, so share links and previews point at it. Put the same address in Supabase → Authentication → URL Configuration → Site URL.
+   After the first deploy:
+   - Set `NEXT_PUBLIC_SITE_URL` to the site's address (for example `https://<name>.netlify.app`) and redeploy, so share links and previews point at it.
+   - Add the same address to the trusted domains in Neon Auth. Sign-in from any other domain is refused.
 4. **Google Maps**: in the client's Google Cloud account:
    - Create a key restricted by HTTP referrer.
    - Set daily quotas per API.
@@ -135,8 +145,13 @@ The end-to-end tests cover:
 
 ## Security model
 
-- **Public access**: the database `anon` role has no grants at all. Every public read and write goes through the Next.js server with the secret key, after validation, Turnstile and an IP-hash rate limit.
-- **Staff access**: staff sign in with Supabase Auth, and RLS only lets in users listed in the `staff` table.
+- **Public access**: browsers never reach the database; it has no public API. Every public read and write goes through the Next.js server, after validation, Turnstile and an IP-hash rate limit.
+- **Staff access**:
+  - Staff sign in with Neon Auth.
+  - Only users listed in the `staff` table get into the admin, and every admin page, action, export and upload checks this.
+  - The site refuses sign-ups.
+  - Failed sign-ins are throttled: 5 per email and 10 per network in 15 minutes.
+- **Uploads**: images and PDFs only, 4 MB at most, served from `/media/...` with their stored content type.
 - **Edits**: plot edits use optimistic locking, so a stale edit is refused. A trigger records every status change in `plot_status_history`.
 - **What visitors receive**:
   - Explicit DTOs only.

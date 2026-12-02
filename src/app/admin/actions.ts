@@ -7,33 +7,61 @@ import { z } from "zod";
 import { FACINGS, STATUSES } from "@/lib/domain";
 import { findPlot } from "@/lib/server/layout";
 import { TAGS } from "@/lib/server/public-data";
-import { staffClient, staffOrNull } from "@/lib/server/staff";
+import { auth, authConfigured } from "@/lib/server/auth";
+import { db } from "@/lib/server/db";
+import { clientIpHash } from "@/lib/server/leads";
+import { deleteMedia } from "@/lib/server/media-store";
+import { staffOrNull } from "@/lib/server/staff";
 
 export type Result<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const SIGNED_OUT = { ok: false as const, error: "Your session has ended. Please sign in again." };
 const firstIssue = (e: z.ZodError) => e.issues[0]?.message ?? "Invalid value";
+const failed = (e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) });
+
+/** Partial updates write only the fields that were sent. */
+function defined<T extends object>(o: T): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+}
 
 // ---------------------------------------------------------------- auth
 
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+
 export async function signIn(_prev: { error: string } | null, fd: FormData): Promise<{ error: string } | null> {
-  const email = String(fd.get("email") ?? "").trim();
+  const email = String(fd.get("email") ?? "")
+    .trim()
+    .toLowerCase();
   const password = String(fd.get("password") ?? "");
   if (!email || !password) return { error: "Enter your email and password." };
-  const db = await staffClient();
-  const { data, error } = await db.auth.signInWithPassword({ email, password });
-  if (error || !data.user) return { error: "Email or password is incorrect." };
-  const { data: staff } = await db.from("staff").select("user_id").eq("user_id", data.user.id).maybeSingle();
+  if (!authConfigured()) return { error: "Admin login isn't set up yet: add the Neon Auth settings (see the README)." };
+
+  // Brute-force throttle: 5 failures per email, 10 per network, in 15 minutes.
+  const sql = db();
+  const ipHash = await clientIpHash();
+  const since = new Date(Date.now() - LOGIN_WINDOW_MS).toISOString();
+  const [fails] = await sql<{ by_email: number; by_ip: number }[]>`
+    select count(*) filter (where email = ${email})::int as by_email,
+           count(*) filter (where ip_hash = ${ipHash})::int as by_ip
+    from login_attempts where created_at >= ${since}`;
+  if (fails.by_email >= 5 || fails.by_ip >= 10) return { error: "Too many failed sign-ins. Please wait 15 minutes and try again." };
+
+  const { data, error } = await auth().signIn.email({ email, password });
+  if (error || !data?.user) {
+    await sql`insert into login_attempts (email, ip_hash) values (${email}, ${ipHash})`;
+    return { error: "Email or password is incorrect." };
+  }
+  const [staff] = await sql`select 1 from staff where user_id = ${data.user.id}`;
   if (!staff) {
-    await db.auth.signOut();
+    await auth().signOut();
     return { error: "This account does not have admin access." };
   }
+  await sql`delete from login_attempts where email = ${email} or created_at < now() - interval '1 day'`;
   redirect("/admin");
 }
 
 export async function signOut() {
-  const db = await staffClient();
-  await db.auth.signOut();
+  await auth().signOut();
   redirect("/admin/login");
 }
 
@@ -61,17 +89,18 @@ export async function updatePlot(plotNo: string, version: number, patch: PlotPat
   if (!s) return SIGNED_OUT;
   const p = PlotPatch.safeParse(patch);
   if (!p.success) return { ok: false, error: firstIssue(p.error) };
-  const { data, error } = await s.db
-    .from("plots")
-    .update({ ...p.data, updated_by: s.user.id })
-    .eq("plot_no", plotNo)
-    .eq("version", version)
-    .select("version")
-    .maybeSingle();
-  if (error) return { ok: false, error: error.message };
-  if (!data) return { ok: false, error: `Plot ${plotNo} was changed by someone else. Refresh to see the latest values.` };
-  updateTag(TAGS.plots);
-  return { ok: true, version: data.version as number };
+  const sql = db();
+  try {
+    const rows = await sql<{ version: number }[]>`
+      update plots set ${sql(defined({ ...p.data, updated_by: s.userId }))}
+      where plot_no = ${plotNo} and version = ${version}
+      returning version`;
+    if (!rows.length) return { ok: false, error: `Plot ${plotNo} was changed by someone else. Refresh to see the latest values.` };
+    updateTag(TAGS.plots);
+    return { ok: true, version: rows[0].version };
+  } catch (e) {
+    return failed(e);
+  }
 }
 
 export async function bulkSetStatus(plotNos: string[], status: string): Promise<Result<{ count: number }>> {
@@ -80,10 +109,14 @@ export async function bulkSetStatus(plotNos: string[], status: string): Promise<
   const st = z.enum(STATUSES).safeParse(status);
   const nos = z.array(z.string().max(20)).max(5000).safeParse(plotNos);
   if (!st.success || !nos.success || !nos.data.length) return { ok: false, error: "Pick plots and a status." };
-  const { data, error } = await s.db.from("plots").update({ status: st.data, updated_by: s.user.id }).in("plot_no", nos.data).select("plot_no");
-  if (error) return { ok: false, error: error.message };
-  updateTag(TAGS.plots);
-  return { ok: true, count: data.length };
+  const sql = db();
+  try {
+    const rows = await sql`update plots set status = ${st.data}, updated_by = ${s.userId} where plot_no in ${sql(nos.data)} returning plot_no`;
+    updateTag(TAGS.plots);
+    return { ok: true, count: rows.length };
+  } catch (e) {
+    return failed(e);
+  }
 }
 
 const ImportRow = z.object({
@@ -108,12 +141,17 @@ export async function importPlots(rows: unknown[]): Promise<Result<{ updated: nu
     else valid.push(p.data);
   });
   let updated = 0;
+  const sql = db();
   for (let i = 0; i < valid.length; i += 25) {
     const chunk = valid.slice(i, i + 25);
-    const results = await Promise.all(
-      chunk.map(({ plot_no, ...patch }) => s.db.from("plots").update({ ...patch, updated_by: s.user.id }).eq("plot_no", plot_no).select("plot_no")),
+    const results = await Promise.allSettled(
+      chunk.map(({ plot_no, ...patch }) => sql`update plots set ${sql(defined({ ...patch, updated_by: s.userId }))} where plot_no = ${plot_no} returning plot_no`),
     );
-    results.forEach((r, j) => (r.error || !r.data?.length ? skipped.push(`plot ${chunk[j].plot_no}: ${r.error?.message ?? "not found"}`) : updated++));
+    results.forEach((r, j) => {
+      if (r.status === "rejected") skipped.push(`plot ${chunk[j].plot_no}: ${(r.reason as Error).message}`);
+      else if (!r.value.length) skipped.push(`plot ${chunk[j].plot_no}: not found`);
+      else updated++;
+    });
   }
   if (updated) updateTag(TAGS.plots);
   return { ok: true, updated, skipped };
@@ -128,8 +166,15 @@ export async function updateLead(id: string, patch: z.input<typeof LeadPatch>): 
   if (!s) return SIGNED_OUT;
   const p = LeadPatch.safeParse(patch);
   if (!p.success || !z.uuid().safeParse(id).success) return { ok: false, error: "Invalid lead update." };
-  const { error } = await s.db.from("leads").update(p.data).eq("id", id);
-  return error ? { ok: false, error: error.message } : { ok: true };
+  const fields = defined(p.data);
+  if (!Object.keys(fields).length) return { ok: true };
+  const sql = db();
+  try {
+    await sql`update leads set ${sql(fields)} where id = ${id}`;
+    return { ok: true };
+  } catch (e) {
+    return failed(e);
+  }
 }
 
 // ---------------------------------------------------------------- project settings
@@ -171,11 +216,12 @@ export async function saveProject(input: ProjectInput): Promise<Result> {
   const p = Project.safeParse(input);
   if (!p.success) return { ok: false, error: firstIssue(p.error) };
   const { accent, ...rest } = p.data;
-  const { error } = await s.db
-    .from("project")
-    .update({ ...rest, theme: accent ? { accent } : {}, updated_at: new Date().toISOString() })
-    .eq("id", 1);
-  if (error) return { ok: false, error: error.message };
+  const sql = db();
+  try {
+    await sql`update project set ${sql({ ...rest, theme: accent ? { accent } : {}, updated_at: new Date().toISOString() })} where id = 1`;
+  } catch (e) {
+    return failed(e);
+  }
   updateTag(TAGS.project);
   updateTag(TAGS.plots); // prices depend on show_price and the default rate
   return { ok: true };
@@ -231,28 +277,39 @@ export type ContentTable = keyof typeof schemas;
 export async function saveContent(table: ContentTable, input: unknown): Promise<Result<{ id: string }>> {
   const s = await staffOrNull();
   if (!s) return SIGNED_OUT;
-  const schema = schemas[table];
-  if (!schema) return { ok: false, error: "Unknown content type." };
-  const p = schema.safeParse(input);
+  if (!Object.hasOwn(schemas, table)) return { ok: false, error: "Unknown content type." };
+  const p = schemas[table].safeParse(input);
   if (!p.success) return { ok: false, error: firstIssue(p.error) };
-  const { id, ...row } = p.data as { id?: string } & Record<string, unknown>;
-  const q = id ? s.db.from(table).update(row).eq("id", id).select("id").single() : s.db.from(table).insert(row).select("id").single();
-  const { data, error } = await q;
-  if (error) return { ok: false, error: error.message };
-  updateTag(TAGS.content);
-  return { ok: true, id: data.id as string };
+  const { id, ...fields } = p.data as { id?: string } & Record<string, unknown>;
+  const row = defined(fields);
+  const sql = db();
+  try {
+    const rows = id
+      ? await sql<{ id: string }[]>`update ${sql(table)} set ${sql(row)} where id = ${id} returning id`
+      : await sql<{ id: string }[]>`insert into ${sql(table)} ${sql(row)} returning id`;
+    if (rows.length !== 1) return { ok: false, error: "That item no longer exists. Refresh the page." };
+    updateTag(TAGS.content);
+    return { ok: true, id: rows[0].id };
+  } catch (e) {
+    return failed(e);
+  }
 }
 
 export async function deleteContent(table: ContentTable, id: string): Promise<Result> {
   const s = await staffOrNull();
   if (!s) return SIGNED_OUT;
-  if (!(table in schemas) || !z.uuid().safeParse(id).success) return { ok: false, error: "Invalid item." };
-  if (table === "media") {
-    const { data } = await s.db.from("media").select("storage_path").eq("id", id).maybeSingle();
-    if (data?.storage_path) await s.db.storage.from("media").remove([data.storage_path]);
+  if (!Object.hasOwn(schemas, table) || !z.uuid().safeParse(id).success) return { ok: false, error: "Invalid item." };
+  const sql = db();
+  try {
+    if (table === "media") {
+      const [m] = await sql<{ storage_path: string | null }[]>`delete from media where id = ${id} returning storage_path`;
+      if (m?.storage_path) await deleteMedia(m.storage_path).catch((e) => console.error("[media] file not deleted", (e as Error).message));
+    } else {
+      await sql`delete from ${sql(table)} where id = ${id}`;
+    }
+  } catch (e) {
+    return failed(e);
   }
-  const { error } = await s.db.from(table).delete().eq("id", id);
-  if (error) return { ok: false, error: error.message };
   updateTag(TAGS.content);
   return { ok: true };
 }

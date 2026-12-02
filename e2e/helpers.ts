@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import postgres from "postgres";
 
 export const env = (k: string) => {
   const v = process.env[k];
@@ -6,16 +7,16 @@ export const env = (k: string) => {
   return v;
 };
 
-/** Service-role REST call (test setup/assertions only). */
-export async function rest(path: string, init: RequestInit = {}) {
-  const key = env("SUPABASE_SECRET_KEY");
-  const res = await fetch(`${env("NEXT_PUBLIC_SUPABASE_URL")}/rest/v1/${path}`, {
-    ...init,
-    headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", Prefer: "return=representation", ...(init.headers ?? {}) },
-  });
-  const text = await res.text();
-  return { status: res.status, body: text ? JSON.parse(text) : null };
+let client: ReturnType<typeof postgres> | null = null;
+
+/** Direct database access for test setup and assertions (the local database). */
+export function db() {
+  client ??= postgres(env("DATABASE_URL"), { max: 1, prepare: false, idle_timeout: 5, onnotice: () => {} });
+  return client;
 }
+
+/** Admin tests that sign in need a Neon Auth dev branch and a staff login. */
+export const loginReady = Boolean(process.env.NEON_AUTH_BASE_URL && process.env.LOCAL_ADMIN_EMAIL && process.env.LOCAL_ADMIN_PASSWORD);
 
 export async function waitForScene(page: Page) {
   await expect(page.locator("canvas")).toBeVisible();

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { STATUS_META, STATUSES, type Status } from "@/lib/domain";
+import { db } from "@/lib/server/db";
 import { requireStaff } from "@/lib/server/staff";
 import { isoDaysAgo } from "@/lib/server/time";
 
@@ -18,27 +19,31 @@ export default function Overview() {
 const fmt = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 
 async function Dashboard() {
-  const { db, name } = await requireStaff();
+  const { name } = await requireStaff();
   const weekAgo = isoDaysAgo(7);
-  const [plots, leadsWeek, leadsNew, clicks, recentLeads, history] = await Promise.all([
-    db.from("plots").select("status").eq("active", true),
-    db.from("leads").select("id", { count: "exact", head: true }).gte("created_at", weekAgo),
-    db.from("leads").select("id", { count: "exact", head: true }).eq("status", "new"),
-    db.from("lead_events").select("id", { count: "exact", head: true }).eq("kind", "whatsapp_click").gte("created_at", weekAgo),
-    db.from("leads").select("id,created_at,kind,name,plot_no,status").order("created_at", { ascending: false }).limit(6),
-    db.from("plot_status_history").select("plot_no,old_status,new_status,changed_at").order("changed_at", { ascending: false }).limit(8),
+  const sql = db();
+  const [plots, [stats], recentLeads, history] = await Promise.all([
+    sql<{ status: Status }[]>`select status from plots where active`,
+    sql<{ leads_week: number; leads_new: number; clicks: number }[]>`
+      select (select count(*)::int from leads where created_at >= ${weekAgo}) as leads_week,
+             (select count(*)::int from leads where status = 'new') as leads_new,
+             (select count(*)::int from lead_events where kind = 'whatsapp_click' and created_at >= ${weekAgo}) as clicks`,
+    sql<{ id: string; created_at: string; kind: string; name: string; plot_no: string | null; status: string }[]>`
+      select id, created_at, kind, name, plot_no, status from leads order by created_at desc limit 6`,
+    sql<{ plot_no: string; old_status: string | null; new_status: string; changed_at: string }[]>`
+      select plot_no, old_status, new_status, changed_at from plot_status_history order by changed_at desc limit 8`,
   ]);
   const counts = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<Status, number>;
-  for (const r of (plots.data ?? []) as { status: Status }[]) counts[r.status]++;
-  const total = plots.data?.length ?? 0;
+  for (const r of plots) counts[r.status]++;
+  const total = plots.length;
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold">Hello, {name.split(" ")[0]}</h1>
       <section className="grid gap-3 sm:grid-cols-3">
-        <Card label="New leads to call" value={leadsNew.count ?? 0} href="/admin/leads" />
-        <Card label="Leads in the last 7 days" value={leadsWeek.count ?? 0} href="/admin/leads" />
-        <Card label="WhatsApp clicks, last 7 days" value={clicks.count ?? 0} />
+        <Card label="New leads to call" value={stats.leads_new} href="/admin/leads" />
+        <Card label="Leads in the last 7 days" value={stats.leads_week} href="/admin/leads" />
+        <Card label="WhatsApp clicks, last 7 days" value={stats.clicks} />
       </section>
       <section className="rounded-2xl bg-white p-5 ring-1 ring-slate-900/5">
         <div className="mb-3 flex items-center justify-between">
@@ -65,7 +70,7 @@ async function Dashboard() {
         <section className="rounded-2xl bg-white p-5 ring-1 ring-slate-900/5">
           <h2 className="mb-3 font-semibold">Latest leads</h2>
           <ul className="divide-y divide-slate-900/5 text-sm">
-            {(recentLeads.data ?? []).map((l) => (
+            {recentLeads.map((l) => (
               <li key={l.id} className="flex items-center justify-between py-2">
                 <span>
                   <b>{l.name}</b> · {l.kind === "site_visit" ? "site visit" : `plot ${l.plot_no ?? ""}`}
@@ -73,13 +78,13 @@ async function Dashboard() {
                 <span className="text-xs text-slate-500">{fmt.format(new Date(l.created_at))}</span>
               </li>
             ))}
-            {!recentLeads.data?.length && <li className="py-2 text-slate-500">No leads yet.</li>}
+            {!recentLeads.length && <li className="py-2 text-slate-500">No leads yet.</li>}
           </ul>
         </section>
         <section className="rounded-2xl bg-white p-5 ring-1 ring-slate-900/5">
           <h2 className="mb-3 font-semibold">Recent status changes</h2>
           <ul className="divide-y divide-slate-900/5 text-sm">
-            {(history.data ?? []).map((h, i) => (
+            {history.map((h, i) => (
               <li key={i} className="flex items-center justify-between py-2">
                 <span>
                   Plot <b>{h.plot_no}</b>: {h.old_status ? STATUS_META[h.old_status as Status].label : "new"} → {STATUS_META[h.new_status as Status].label}

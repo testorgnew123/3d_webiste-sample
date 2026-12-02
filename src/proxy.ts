@@ -1,24 +1,15 @@
-import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// Keeps the staff session cookie fresh for the admin area. Public pages never touch auth.
+import { auth, authConfigured } from "@/lib/server/auth";
+
+// Keeps the staff session fresh for the admin area and sends signed-out visitors
+// to the login page. Public pages never touch auth.
+let guard: ((request: NextRequest) => Promise<NextResponse>) | null = null;
+
 export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request });
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) return response;
-  const supabase = createServerClient(url, key, {
-    cookies: {
-      getAll: () => request.cookies.getAll(),
-      setAll: (list) => {
-        list.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
-        list.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
-      },
-    },
-  });
-  await supabase.auth.getUser();
-  return response;
+  if (!authConfigured()) return NextResponse.next(); // admin login not set up yet; pages refuse access
+  guard ??= auth().middleware({ loginUrl: "/admin/login", publicRoutes: ["/admin/login"] });
+  return guard(request);
 }
 
 export const config = { matcher: ["/admin/:path*"] };

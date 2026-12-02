@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
-import { parseControlPoints } from "@/lib/dto";
+import { parseControlPoints, type ProjectRow } from "@/lib/dto";
+import { db, one } from "@/lib/server/db";
 import { layout } from "@/lib/server/layout";
 import { requireStaff } from "@/lib/server/staff";
 
@@ -16,9 +17,8 @@ export default function ProjectPage() {
 }
 
 async function ProjectData() {
-  const { db } = await requireStaff();
-  const { data, error } = await db.from("project").select("*").eq("id", 1).single();
-  if (error) throw new Error(error.message);
+  await requireStaff();
+  const data = one(await db()<ProjectRow[]>`select * from project where id = 1`);
   const theme = (data.theme ?? {}) as { accent?: string };
   const rawPoints = Array.isArray(data.control_points) ? (data.control_points as { label?: string }[]) : [];
   const points = parseControlPoints(data.control_points).map((p, i) => ({ ...p, label: rawPoints[i]?.label ?? "" }));
@@ -40,7 +40,7 @@ async function ProjectData() {
         email: data.email,
         lead_notify_email: data.lead_notify_email,
         show_price: data.show_price,
-        rate_unit: data.rate_unit,
+        rate_unit: data.rate_unit as "sqyd" | "sqft" | "sqm", // the column's check constraint allows only these
         default_rate: data.default_rate === null ? null : Number(data.default_rate),
         accent: theme.accent ?? "",
         control_points: points,

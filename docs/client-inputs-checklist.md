@@ -32,7 +32,7 @@
 
 - [ ] Domain name (and DNS access)
 - [ ] Netlify for hosting
-- [ ] Supabase (Pro, Mumbai region) for data and logins
+- [ ] Neon (database and staff logins via Neon Auth)
 - [ ] Google Cloud with billing: Maps JavaScript API key (restricted to your domain, daily quota and budget alert)
 - [ ] Cloudflare (Turnstile spam protection)
 - [ ] Resend (lead emails from your domain)

@@ -8,13 +8,30 @@ import { toast } from "sonner";
 
 import { ICONS } from "@/components/showroom/ui";
 import type { Layout } from "@/lib/domain";
-import { browserSupabase } from "@/lib/supabase-browser";
+import { MEDIA_MAX_BYTES, MEDIA_TYPES } from "@/lib/media";
 import { cn } from "@/lib/utils";
 import { sceneApi } from "@/scene/api";
 
 import { deleteContent, saveContent, type ContentTable } from "../../actions";
 
 const Scene = dynamic(() => import("@/scene/Scene"), { ssr: false });
+
+/** Photos over the upload limit are re-encoded as JPEG, at most 2560 px on the long side. */
+async function shrinkImage(file: File): Promise<File> {
+  if (!file.type.startsWith("image/") || file.size <= MEDIA_MAX_BYTES) return file;
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 2560 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  for (const quality of [0.85, 0.7, 0.55]) {
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (blob && blob.size <= MEDIA_MAX_BYTES) return new File([blob], `${file.name.replace(/\.[^.]+$/, "")}.jpg`, { type: "image/jpeg" });
+  }
+  return file; // still too big: the server refuses it with a clear message
+}
 
 const input = "h-9 w-full rounded-lg border border-slate-900/15 bg-white px-2.5 text-sm outline-none focus:border-slate-900/50";
 const PLACE_ICONS = ["gate", "park", "club", "temple", "water", "shop", "sport", "pin"];
@@ -246,19 +263,19 @@ function MediaTab({ initial }: { initial: Item[] }) {
 
   const upload = async (files: FileList) => {
     setUploading(true);
-    const db = browserSupabase();
     try {
-      for (const file of Array.from(files)) {
-        const kind = file.type === "application/pdf" ? "brochure" : file.type.startsWith("video/") ? "video" : "image";
-        const safe = file.name.toLowerCase().replace(/[^a-z0-9.]+/g, "-").slice(-60);
-        const path = `${kind}/${crypto.randomUUID()}-${safe}`;
-        const { error } = await db.storage.from("media").upload(path, file, { contentType: file.type, upsert: false });
-        if (error) {
-          toast.error(`${file.name}: ${error.message}`);
+      for (const original of Array.from(files)) {
+        const file = await shrinkImage(original);
+        const body = new FormData();
+        body.append("file", file);
+        const res = await fetch("/admin/media", { method: "POST", body });
+        const out = (await res.json().catch(() => ({}))) as { key?: string; kind?: string; error?: string };
+        if (!res.ok || !out.key) {
+          toast.error(out.error ?? `${original.name}: upload failed. Files must be under 4 MB.`);
           continue;
         }
-        const res = await saveContent("media", { kind, storage_path: path, external_url: null, title: file.name.replace(/\.[^.]+$/, ""), caption: "", sort_order: items.length + 1, visible: true });
-        if (!res.ok) toast.error(res.error);
+        const saved = await saveContent("media", { kind: out.kind, storage_path: out.key, external_url: null, title: original.name.replace(/\.[^.]+$/, ""), caption: "", sort_order: items.length + 1, visible: true });
+        if (!saved.ok) toast.error(saved.error);
       }
       router.refresh();
     } finally {
@@ -270,8 +287,9 @@ function MediaTab({ initial }: { initial: Item[] }) {
     <div className="space-y-3">
       <label className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-slate-900/15 bg-white p-6 text-sm text-slate-600 hover:border-slate-900/30">
         <Upload className="size-5" />
-        {uploading ? "Uploading…" : "Upload photos, videos (MP4) or a brochure (PDF)"}
-        <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm,application/pdf" hidden disabled={uploading} onChange={(e) => e.target.files && upload(e.target.files).finally(() => (e.target.value = ""))} />
+        {uploading ? "Uploading…" : "Upload photos or a brochure (PDF), up to 4 MB each"}
+        <span className="text-xs text-slate-500">Large photos are shrunk automatically. For videos, add a YouTube or Drive link to an item instead.</span>
+        <input type="file" multiple accept={Object.keys(MEDIA_TYPES).join(",")} hidden disabled={uploading} onChange={(e) => e.target.files && upload(e.target.files).finally(() => (e.target.value = ""))} />
       </label>
       {items.map((it, i) => (
         <ItemCard
